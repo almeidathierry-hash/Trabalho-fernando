@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Achados e Perdidos - IFRN Campus Lajes</title>
+
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <header class="cabecalho">
+    <div class="container barra">
+      <a href="#inicio" class="marca">
+        <img src="https://ead.ifrn.edu.br/wp-content/uploads/2019/03/4Iwakb0M_400x400.png" alt="Logo do IFRN" class="logo">
+        <span>
+          <strong>Achados e Perdidos</strong>
+          <small>IFRN Campus Lajes</small>
+        </span>
+      </a>
+
+      <nav class="menu">
+        <a href="#achados">Objetos</a>
+        <a href="#postar">Postar</a>
+        <a href="#devolucoes">Devoluções</a>
+        <a href="#como">Como funciona</a>
+        <a href="#apac" id="nav-apac" hidden>Equipe APAC</a>
+      </nav>
+
+      <div class="usuario">
+        <div class="usuario" id="area-usuario"></div>
+        <a href="#postar" class="botao" id="btn-postar">Postar objeto</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="inicio">
+
+    <div class="container destaque">
+      <h1>Perdeu algo no campus? Veja o que foi encontrado.</h1>
+      <p>Objetos achados no IFRN Campus Lajes ficam registrados aqui até voltarem para quem perdeu.</p>
+
+      <form class="busca" id="form-busca">
+        <input type="search" id="busca-texto" placeholder="O que você perdeu? Ex.: garrafa azul" aria-label="Buscar objeto">
+
+        <select id="busca-categoria" aria-label="Categoria">
+          <option value="">Todas as categorias</option>
+        </select>
+
+        <select id="busca-local" aria-label="Local">
+          <option value="">Todos os locais</option>
+        </select>
+
+        <button type="submit" class="botao">Buscar</button>
+      </form>
+
+      <div class="filtros" id="chips-filtro">
+        <button type="button" class="filtro ativo" data-chip="todos" aria-pressed="true">Todos</button>
+        <button type="button" class="filtro" data-chip="achado" aria-pressed="false">Achados</button>
+        <button type="button" class="filtro" data-chip="procurado" aria-pressed="false">Procurados</button>
+        <button type="button" class="filtro" data-chip="7dias" aria-pressed="false">Últimos 7 dias</button>
+      </div>
+    </div>
+
+
+    <section id="achados">
+      <div class="container">
+        <div class="titulo-secao">
+          <div>
+            <h2>Objetos registrados</h2>
+            <p id="contagem">Os mais recentes aparecem primeiro.</p>
+          </div>
+          <button type="button" class="botao contorno" id="btn-ver-todos">Ver todos</button>
+        </div>
+
+        <div class="cartoes" id="lista-cartoes"></div>
+      </div>
+    </section>
+
+
+    <section id="postar">
+      <div class="container duas-colunas">
+
+        <div>
+          <h2>Achou ou perdeu algo?</h2>
+          <p class="texto-suave">Registre o objeto com uma foto e o local. Quem achou entrega na APAC; quem perdeu acompanha por aqui.</p>
+
+          <div class="filtros" id="tabs-tipo">
+            <button type="button" class="filtro ativo" data-tipo="achado" aria-pressed="true">Achei um objeto</button>
+            <button type="button" class="filtro" data-tipo="procurado" aria-pressed="false">Perdi um objeto</button>
+          </div>
+
+          <p class="aviso" id="aviso-login"></p>
+        </div>
+
+        <form class="caixa formulario" id="form-postar" novalidate>
+          <label>
+            Nome do objeto
+            <input type="text" name="nome" maxlength="60" placeholder="Ex.: Calculadora científica" required>
+          </label>
+
+          <div class="linha">
+            <label>
+              Categoria
+              <select name="categoria" id="post-categoria"></select>
+            </label>
+
+            <label>
+              Data
+              <input type="date" name="data" id="post-data" required>
+            </label>
+          </div>
+
+          <label>
+            Local
+            <select name="local" id="post-local"></select>
+          </label>
+
+          <label>
+            Descrição
+            <textarea rows="3" name="descricao" maxlength="300" placeholder="Cor, marca, marcas de uso..."></textarea>
+          </label>
+
+          <label class="area-foto" id="area-foto">
+            <input type="file" id="arquivo" accept="image/*" hidden>
+            <img id="preview-foto" alt="Prévia da foto" hidden>
+            <span id="area-foto-texto">Arraste uma foto aqui ou toque para escolher</span>
+          </label>
+
+          <button type="submit" class="botao" id="btn-publicar">Publicar registro</button>
+        </form>
+
+      </div>
+    </section>
+
+
+    <section id="devolucoes">
+      <div class="container">
+        <div class="titulo-secao">
+          <div>
+            <h2>Devoluções</h2>
+            <p id="dev-info">Acompanhe os pedidos de retirada.</p>
+          </div>
+        </div>
+
+        <div class="tabela-rolagem" id="tabela-dev">
+          <table>
+            <thead>
+              <tr>
+                <th>Código</th>
+                <th>Objeto</th>
+                <th>Solicitante</th>
+                <th>Data</th>
+                <th>Situação</th>
+                <th>Ação</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-dev"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+
+    <section id="como">
+      <div class="container duas-colunas">
+
+        <div>
+          <h2>Como funciona</h2>
+          <p class="texto-suave">Três passos entre o objeto achado e o dono.</p>
+        </div>
+
+        <ol class="passos">
+          <li>
+            <div>
+              <strong>Registre</strong>
+              <span>Quem achou posta o objeto com foto e local.</span>
+            </div>
+          </li>
+          <li>
+            <div>
+              <strong>Reivindique</strong>
+              <span>Quem perdeu encontra o item e pede a devolução.</span>
+            </div>
+          </li>
+          <li>
+            <div>
+              <strong>Retire</strong>
+              <span>A APAC confere e entrega. O registro vira "Devolvido".</span>
+            </div>
+          </li>
+        </ol>
+
+      </div>
+    </section>
+
+
+    <section id="apac" hidden>
+      <div class="container duas-colunas">
+
+        <div>
+          <h2>Equipe APAC</h2>
+          <p class="texto-suave">Só quem já é da APAC cadastra novos servidores. Contas APAC não existem no cadastro público.</p>
+          <ul class="lista-apac" id="lista-apac"></ul>
+        </div>
+
+        <form class="caixa formulario" id="form-apac" novalidate>
+          <label>
+            Nome do servidor
+            <input type="text" name="nome" required>
+          </label>
+          <label>
+            E-mail
+            <input type="email" name="email" required>
+          </label>
+          <label>
+            Senha provisória (mín. 6 caracteres)
+            <input type="password" name="senha" minlength="6" required autocomplete="new-password">
+          </label>
+          <p class="msg-erro" id="msg-apac" role="alert"></p>
+          <button type="submit" class="botao">Cadastrar servidor da APAC</button>
+        </form>
+
+      </div>
+    </section>
+
+  </main>
+
+
+  <footer class="rodape">
+    <div class="container">
+      <div>
+        <strong>Achados e Perdidos</strong>
+        <p>IFRN Campus Lajes · Lajes, RN</p>
+      </div>
+      <div>
+        <p>Retirada: APAC do campus</p>
+        <p>Horário de atendimento: a definir</p>
+      </div>
+    </div>
+  </footer>
+
+  <dialog id="modal"><div id="modal-conteudo"></div></dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
