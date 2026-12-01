@@ -1,17 +1,14 @@
-/* ===== Achados e Perdidos - IFRN Campus Lajes =====
-   PROTÓTIPO: os dados ficam no localStorage do navegador.
-   As permissões abaixo são aplicadas no JavaScript; a segurança de verdade
-   precisa vir do back-end (Spring Security) quando você ligar a API. */
+
 (function () {
   'use strict';
 
-  /* ---------- Constantes ---------- */
+ 
   const CATEGORIAS = ['Documentos', 'Eletrônicos', 'Material escolar', 'Roupas', 'Chaves', 'Outros'];
   const LOCAIS = ['Biblioteca', 'Refeitório', 'Salas de aula', 'Quadra', 'Laboratórios', 'Corredores', 'Outro'];
   const EMOJI = { 'Documentos': '🪪', 'Eletrônicos': '🎧', 'Material escolar': '🎒', 'Roupas': '🧥', 'Chaves': '🔑', 'Outros': '📦' };
   const PERFIS = { aluno: 'Aluno(a)', professor: 'Professor(a)', apac: 'APAC' };
   const STATUS = { achado: 'Achado', procurado: 'Procurado', devolvido: 'Devolvido' };
-  // [texto, classe de cor já existente no CSS]
+
   const SIT = {
     aguardando: ['Aguardando análise', 'procurado'],
     aprovado: ['Aprovado · devolvido', 'achado'],
@@ -19,7 +16,7 @@
   };
   const K = { users: 'ap_users', items: 'ap_items', claims: 'ap_claims', sessao: 'ap_sessao' };
 
-  /* ---------- Helpers ---------- */
+
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -38,7 +35,7 @@
   const fmt = (iso) => { const [, m, d] = iso.split('-'); return d + '/' + m; };
   const fmtLongo = (iso) => { const [y, m, d] = iso.split('-'); return d + '/' + m + '/' + y; };
 
-  // Cria elementos sem innerHTML (evita injeção de HTML pelo texto digitado)
+
   function h(tag, props = {}, ...kids) {
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(props)) {
@@ -65,7 +62,6 @@
     }
   }
 
-  /* ---------- Estado e armazenamento ---------- */
   let users = [], items = [], claims = [], sessao = null;
   const F = { busca: '', categoria: '', local: '', chip: 'todos', verTodos: false };
   let tipoForm = 'achado';
@@ -92,10 +88,10 @@
     } catch (e) { return false; }
   }
   function salvarSessao() {
-    try { localStorage.setItem(K.sessao, JSON.stringify(sessao)); } catch (e) { /* ignora */ }
+    try { localStorage.setItem(K.sessao, JSON.stringify(sessao)); } catch (e) {  }
   }
 
-  /* ---------- Permissões ---------- */
+
   const usuarioAtual = () => users.find((u) => u.id === sessao) || null;
   const ehApac = (u) => !!u && u.perfil === 'apac';
   const podePublicar = (u) => !!u && ['aluno', 'professor', 'apac'].includes(u.perfil);
@@ -103,7 +99,7 @@
   const nomeUser = (id) => (users.find((u) => u.id === id) || { nome: 'Usuário removido' }).nome;
   const perfilUser = (id) => (users.find((u) => u.id === id) || { perfil: '' }).perfil;
 
-  /* ---------- Dados de exemplo ---------- */
+ 
   async function semear() {
     if (localStorage.getItem(K.users) === null) {
       users = [
@@ -134,7 +130,7 @@
     return 'AP-' + String(Math.max(0, ...nums) + 1).padStart(4, '0');
   }
 
-  /* ---------- Toast e modal ---------- */
+ 
   let tToast;
   function toast(msg) {
     const t = $('#toast');
@@ -159,7 +155,7 @@
 
   const campo = (rotulo, attrs) => h('label', {}, rotulo, h('input', attrs));
 
-  /* ---------- Login / cadastro ---------- */
+
   function modalLogin(aba = 'entrar') {
     const msg = h('p', { class: 'msg-erro', role: 'alert' });
     const abas = h('div', { class: 'filtros' },
@@ -222,7 +218,7 @@
     toast('Você saiu da conta.');
   }
 
-  /* ---------- Cartões / filtros ---------- */
+
   function itensFiltrados() {
     const q = norm(F.busca);
     const limite = diasAtras(7);
@@ -271,7 +267,7 @@
     btn.textContent = F.verTodos ? 'Ver menos' : 'Ver todos (' + lista.length + ')';
   }
 
-  /* ---------- Detalhe do objeto ---------- */
+
   const par = (k, v) => [h('dt', {}, k), h('dd', {}, v)];
 
   function abrirItem(id) {
@@ -319,7 +315,7 @@
     abrirModal(i.nome, fotoEl(i, true), dados, extra, acoes);
   }
 
-  /* ---------- Pedido de devolução (aluno/professor) ---------- */
+
   function modalPedido(itemId) {
     const u = usuarioAtual();
     const i = items.find((x) => x.id === itemId);
@@ -345,7 +341,7 @@
     abrirModal('Pedir devolução', form);
   }
 
-  /* ---------- Análise (somente APAC) ---------- */
+
   function modalAnalise(claimId) {
     const u = usuarioAtual();
     if (!ehApac(u)) { toast('Apenas a APAC pode analisar pedidos.'); return; }
@@ -399,7 +395,7 @@
       msg, botoes);
   }
 
-  // Aluno/professor veem só o resultado do próprio pedido
+
   function modalDetalhePedido(claimId) {
     const c = claims.find((x) => x.id === claimId);
     const i = c && items.find((x) => x.id === c.itemId);
@@ -414,7 +410,7 @@
       par('Resposta da APAC', c.obs || (c.situacao === 'aguardando' ? 'Ainda não analisado.' : '—'))));
   }
 
-  /* ---------- Ações da APAC ---------- */
+ 
   function marcarDevolvido(id) {
     if (!ehApac(usuarioAtual())) { toast('Apenas a APAC pode alterar o status.'); return; }
     const i = items.find((x) => x.id === id);
@@ -433,7 +429,7 @@
     toast('Registro removido.');
   }
 
-  /* ---------- Tabela de devoluções ---------- */
+ 
   function renderDevolucoes() {
     const u = usuarioAtual();
     const tabela = $('#tabela-dev');
@@ -471,7 +467,7 @@
     }));
   }
 
-  /* ---------- Equipe APAC ---------- */
+
   function renderApac() {
     const u = usuarioAtual();
     const visivel = ehApac(u);
@@ -499,7 +495,6 @@
     toast('Servidor da APAC cadastrado.');
   }
 
-  /* ---------- Formulário de postagem ---------- */
   function mostrarPreview() {
     const img = $('#preview-foto');
     img.hidden = !fotoData;
@@ -571,7 +566,7 @@
       : (tipo === 'achado' ? 'Foto obrigatória: arraste aqui ou toque para escolher' : 'Foto opcional: arraste aqui ou toque para escolher');
   }
 
-  /* ---------- Cabeçalho / aviso ---------- */
+
   function renderUsuario() {
     const box = $('#area-usuario');
     const u = usuarioAtual();
@@ -596,7 +591,7 @@
     renderUsuario(); renderAviso(); renderCartoes(); renderDevolucoes(); renderApac();
   }
 
-  /* ---------- Eventos ---------- */
+
   function preencherSelect(sel, lista, primeira) {
     sel.replaceChildren(...(primeira ? [h('option', { value: '' }, primeira)] : []),
       ...lista.map((x) => h('option', { value: x }, x)));
