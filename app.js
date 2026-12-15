@@ -3,8 +3,8 @@
   'use strict';
 
  
-  const CATEGORIAS = ['Documentos', 'Eletrônicos', 'Material escolar', 'Roupas', 'Chaves', 'Outros'];
-  const LOCAIS = ['Biblioteca', 'Refeitório', 'Salas de aula', 'Quadra', 'Laboratórios', 'Corredores', 'Outro'];
+  let categorias = ['Documentos', 'Eletrônicos', 'Material escolar', 'Roupas', 'Chaves', 'Outros'];
+  let locais = ['Biblioteca', 'Refeitório', 'Salas de aula', 'Quadra', 'Laboratórios', 'Corredores', 'Outro'];
   const EMOJI = { 'Documentos': '🪪', 'Eletrônicos': '🎧', 'Material escolar': '🎒', 'Roupas': '🧥', 'Chaves': '🔑', 'Outros': '📦' };
   const PERFIS = { aluno: 'Aluno(a)', professor: 'Professor(a)', apac: 'APAC' };
   const STATUS = { achado: 'Achado', procurado: 'Procurado', devolvido: 'Devolvido' };
@@ -539,7 +539,7 @@
     const local = String(f.get('local'));
     const data = String(f.get('data'));
     if (nome.length < 3) { toast('Informe o nome do objeto.'); return; }
-    if (!CATEGORIAS.includes(categoria) || !LOCAIS.includes(local)) { toast('Escolha categoria e local.'); return; }
+    if (!categorias.includes(categoria) || !locais.includes(local)) { toast('Escolha categoria e local.'); return; }
     if (!data || data > hojeISO()) { toast('Informe uma data válida (não pode ser futura).'); return; }
     if (tipoForm === 'achado' && !fotoData) { toast('Envie uma foto do objeto encontrado.'); return; }
     const item = {
@@ -598,10 +598,10 @@
   }
 
   function ligarEventos() {
-    preencherSelect($('#busca-categoria'), CATEGORIAS, 'Todas as categorias');
-    preencherSelect($('#busca-local'), LOCAIS, 'Todos os locais');
-    preencherSelect($('#post-categoria'), CATEGORIAS);
-    preencherSelect($('#post-local'), LOCAIS);
+    preencherSelect($('#busca-categoria'), categorias, 'Todas as categorias');
+    preencherSelect($('#busca-local'), locais, 'Todos os locais');
+    preencherSelect($('#post-categoria'), categorias);
+    preencherSelect($('#post-local'), locais);
     $('#post-data').max = hojeISO();
     $('#post-data').value = hojeISO();
 
@@ -641,8 +641,26 @@
     definirTipo('achado');
   }
 
+  async function carregarCatalogo() {
+    if (location.protocol === 'file:') return;
+
+    try {
+      const resposta = await fetch('api/catalogo', { signal: AbortSignal.timeout(3000) });
+      if (!resposta.ok || !resposta.headers.get('content-type')?.includes('application/json')) return;
+
+      const catalogo = await resposta.json();
+      if (catalogo.categorias?.length && catalogo.locais?.length &&
+          Array.isArray(catalogo.categorias) && Array.isArray(catalogo.locais)) {
+        categorias = catalogo.categorias;
+        locais = catalogo.locais;
+      }
+    } catch {
+      return;
+    }
+  }
+
   async function init() {
-    await semear();
+    await Promise.all([semear(), carregarCatalogo()]);
     carregar();
     ligarEventos();
     renderTudo();
