@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.RestController;
 class CatalogoController {
     record Catalogo(List<String> categorias, List<String> locais) {}
 
-    @GetMapping({"/api/catalogo", "/api/catalogo.json"})
+    @GetMapping("/api/catalogo")
     Catalogo catalogo() {
         return new Catalogo(
             List.of("Documentos", "Eletrônicos", "Material escolar", "Roupas", "Chaves", "Outros"),

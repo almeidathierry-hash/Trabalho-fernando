@@ -25,20 +25,6 @@
         </dependency>
     </dependencies>
     <build>
-        <resources>
-            <resource>
-                <directory>src/main/resources</directory>
-            </resource>
-            <resource>
-                <directory>${project.basedir}</directory>
-                <targetPath>static</targetPath>
-                <includes>
-                    <include>index.html</include>
-                    <include>app.js</include>
-                    <include>style.css</include>
-                </includes>
-            </resource>
-        </resources>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>

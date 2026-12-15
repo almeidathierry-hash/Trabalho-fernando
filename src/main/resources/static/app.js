@@ -642,10 +642,8 @@
   }
 
   async function carregarCatalogo() {
-    if (location.protocol === 'file:') return;
-
     try {
-      const resposta = await fetch('api/catalogo.json', { signal: AbortSignal.timeout(3000) });
+      const resposta = await fetch('/api/catalogo', { signal: AbortSignal.timeout(3000) });
       if (!resposta.ok || !resposta.headers.get('content-type')?.includes('application/json')) return;
 
       const catalogo = await resposta.json();
