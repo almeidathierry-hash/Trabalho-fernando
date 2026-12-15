@@ -14,15 +14,18 @@ import static org.springframework.http.HttpStatus.*;
 class Sessao implements WebMvcConfigurer, HandlerInterceptor {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(this).addPathPatterns("/api/**").excludePathPatterns("/api/login", "/api/cadastro");
+        registry.addInterceptor(this)
+            .addPathPatterns("/api/**")
+            .excludePathPatterns("/api/login", "/api/cadastro");
     }
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         if (request.getMethod().equals("GET") || request.getMethod().equals("HEAD")) return true;
         var usuario = Contas.exigirLogin(request.getSession());
-        if (!Long.toString(usuario.id()).equals(request.getHeader("X-Usuario")))
+        if (!Long.toString(usuario.id()).equals(request.getHeader("X-Usuario"))) {
             throw new ResponseStatusException(CONFLICT, "A conta mudou em outra aba. Atualize a página.");
+        }
         return true;
     }
 }

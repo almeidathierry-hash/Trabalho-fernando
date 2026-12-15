@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import static br.edu.ifrn.encontrou.Contas.*;
+import static br.edu.ifrn.encontrou.CatalogoController.CATALOGO;
 import static org.springframework.http.HttpStatus.*;
 
 @RestController
@@ -28,12 +29,10 @@ class Objetos {
 
     private final JdbcTemplate db;
     private final Contas contas;
-    private final CatalogoController catalogo;
 
-    Objetos(JdbcTemplate db, CatalogoController catalogo, Contas contas) {
+    Objetos(JdbcTemplate db, Contas contas) {
         this.db = db;
         this.contas = contas;
-        this.catalogo = catalogo;
     }
 
     private LocalDate hoje() {
@@ -45,28 +44,36 @@ class Objetos {
         response.setHeader("Cache-Control", "no-store");
         Usuario u = atual(sessao);
         boolean apac = u != null && u.apac();
-        var objetos = db.query("""
-            select id,nome,categoria,local_objeto,data_objeto,descricao,foto is not null as tem_foto,
-                   status,autor_id,criado_em from objetos order by id desc
-            """, (rs,n) -> {
+        return new Dados(u, contas.visiveis(u), listarObjetos(apac), listarPedidos(u));
+    }
+
+    private List<Objeto> listarObjetos(boolean apac) {
+        return db.query("""
+            select id, nome, categoria, local_objeto, data_objeto, descricao, foto is not null as tem_foto,
+                   status, autor_id, criado_em
+            from objetos order by id desc
+            """, (rs, n) -> {
             long id = rs.getLong("id");
             return new Objeto(id, "AP-%04d".formatted(id), rs.getString("nome"), rs.getString("categoria"),
                 rs.getString("local_objeto"), rs.getDate("data_objeto").toLocalDate(), rs.getString("descricao"),
                 rs.getBoolean("tem_foto") ? "/api/objetos/" + id + "/foto" : null, rs.getString("status"),
                 apac ? rs.getLong("autor_id") : null, rs.getLong("criado_em"));
         });
-        List<Pedido> pedidos = u == null ? List.of() : db.query(
+    }
+
+    private List<Pedido> listarPedidos(Usuario usuario) {
+        if (usuario == null) return List.of();
+        return db.query(
             "select * from pedidos where solicitante_id=? or ? order by id desc",
-            (rs,n) -> new Pedido(rs.getLong("id"), rs.getLong("objeto_id"), rs.getLong("solicitante_id"),
+            (rs, n) -> new Pedido(rs.getLong("id"), rs.getLong("objeto_id"), rs.getLong("solicitante_id"),
                 rs.getString("mensagem"), rs.getString("situacao"), rs.getDate("data_pedido").toLocalDate(),
-                rs.getLong("criado_em"), rs.getString("obs"), rs.getObject("analisado_por", Long.class)), u.id(), apac);
-        return new Dados(u, contas.visiveis(u), objetos, pedidos);
+                rs.getLong("criado_em"), rs.getString("obs"), rs.getObject("analisado_por", Long.class)), usuario.id(), usuario.apac());
     }
 
     @GetMapping(value = "/objetos/{id}/foto", produces = "image/jpeg")
     byte[] foto(@PathVariable long id) {
         String foto = db.query("select foto from objetos where id=? and foto is not null",
-            (rs,n) -> rs.getString(1), id).stream().findFirst().orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Foto indisponível."));
+            (rs, n) -> rs.getString(1), id).stream().findFirst().orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Foto indisponível."));
         return Base64.getDecoder().decode(foto);
     }
 
@@ -75,33 +82,39 @@ class Objetos {
         Usuario u = exigirLogin(sessao);
         String nome = texto(p.nome(), 3, 60, "Informe o nome do objeto.");
         String descricao = texto(p.descricao(), 0, 300, "Descrição muito longa.");
-        if (p.local() == null || p.categoria() == null || !catalogo.catalogo().locais().contains(p.local())
-            || !catalogo.catalogo().categorias().contains(p.categoria()))
+        if (p.local() == null || p.categoria() == null || !CATALOGO.locais().contains(p.local())
+            || !CATALOGO.categorias().contains(p.categoria()))
             throw new ResponseStatusException(BAD_REQUEST, "Escolha uma categoria e um local.");
-        if (p.data() == null || p.data().isAfter(hoje()) || !("achado".equals(p.status()) || "procurado".equals(p.status())))
+        if (p.data() == null || p.data().isAfter(hoje()) || !("achado".equals(p.status()) || "procurado".equals(p.status()))) {
             throw new ResponseStatusException(BAD_REQUEST, "Confira a data e o tipo de registro.");
-        String foto = null;
-        if (p.foto() != null) {
-            String prefixo = "data:image/jpeg;base64,";
-            if (!p.foto().startsWith(prefixo + "/9j/") || p.foto().length() > 1500000)
-                throw new ResponseStatusException(BAD_REQUEST, "Escolha uma foto JPEG de até 1 MB.");
-            foto = p.foto().substring(prefixo.length());
-            try {
-                Base64.getDecoder().decode(foto);
-            } catch (IllegalArgumentException e) {
-                throw new ResponseStatusException(BAD_REQUEST, "Foto inválida.");
-            }
-        } else if ("achado".equals(p.status())) {
-            throw new ResponseStatusException(BAD_REQUEST, "Envie uma foto do objeto encontrado.");
         }
+        String foto = validarFoto(p.foto(), "achado".equals(p.status()));
         db.update("""
             insert into objetos(autor_id,nome,categoria,local_objeto,data_objeto,descricao,foto,status,criado_em)
             values(?,?,?,?,?,?,?,?,?)
             """, u.id(), nome, p.categoria(), p.local(), p.data(), descricao, foto, p.status(), System.currentTimeMillis());
     }
 
+    private String validarFoto(String imagem, boolean obrigatoria) {
+        if (imagem == null) {
+            if (obrigatoria) throw new ResponseStatusException(BAD_REQUEST, "Envie uma foto do objeto encontrado.");
+            return null;
+        }
+        String prefixo = "data:image/jpeg;base64,";
+        if (!imagem.startsWith(prefixo + "/9j/") || imagem.length() > 1_500_000) {
+            throw new ResponseStatusException(BAD_REQUEST, "Escolha uma foto JPEG de até 1 MB.");
+        }
+        String foto = imagem.substring(prefixo.length());
+        try {
+            Base64.getDecoder().decode(foto);
+            return foto;
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(BAD_REQUEST, "Foto inválida.");
+        }
+    }
+
     private void bloquearObjeto(long id) {
-        var estados = db.query("select status from objetos where id=? for update", (rs,n) -> rs.getString(1), id);
+        var estados = db.query("select status from objetos where id=? for update", (rs, n) -> rs.getString(1), id);
         if (!estados.contains("achado")) throw new ResponseStatusException(CONFLICT, "Objeto indisponível para devolução.");
     }
 
@@ -124,7 +137,7 @@ class Objetos {
         Usuario u = exigirApac(sessao);
         boolean aprovar = Boolean.TRUE.equals(analise.aprovar());
         String obs = texto(analise.obs(), aprovar ? 0 : 3, 300, "Informe o motivo da recusa.");
-        long objeto = db.query("select objeto_id from pedidos where id=?", (rs,n) -> rs.getLong(1), id)
+        long objeto = db.query("select objeto_id from pedidos where id=?", (rs, n) -> rs.getLong(1), id)
             .stream().findFirst().orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Pedido inexistente."));
         bloquearObjeto(objeto);
         if (db.update("update pedidos set situacao=?,obs=?,analisado_por=? where id=? and situacao='aguardando'",

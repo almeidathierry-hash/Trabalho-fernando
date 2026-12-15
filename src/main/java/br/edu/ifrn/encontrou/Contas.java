@@ -5,7 +5,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
@@ -20,6 +21,8 @@ import static org.springframework.http.HttpStatus.*;
 @RestController
 @RequestMapping("/api")
 class Contas {
+    private static final String EMAIL_APAC = "apac@ifrn.edu.br";
+
     record Usuario(long id, String nome, String email, String perfil) {
         boolean apac() { return "apac".equals(perfil); }
     }
@@ -36,8 +39,8 @@ class Contas {
     @Bean
     ApplicationRunner iniciarApac(@Value("${apac.senha:}") String senha) {
         return args -> {
-            if (!senha.isBlank() && buscar("apac@ifrn.edu.br") == null) {
-                criar(new Cadastro("Equipe APAC", "apac@ifrn.edu.br", senha, "apac"), "apac");
+            if (!senha.isBlank() && buscar(EMAIL_APAC) == null) {
+                criar(new Cadastro("Equipe APAC", EMAIL_APAC, senha, "apac"), "apac");
             }
         };
     }
@@ -68,19 +71,24 @@ class Contas {
         return texto(valor, 3, 254, "Informe seu e-mail.").toLowerCase(Locale.ROOT);
     }
 
+    private Usuario lerUsuario(ResultSet rs) throws SQLException {
+        return new Usuario(rs.getLong("id"), rs.getString("nome"), rs.getString("email"), rs.getString("perfil"));
+    }
+
     private Usuario buscar(String email) {
         return db.query("select id, nome, email, perfil from contas where email = ?",
-            (rs, n) -> new Usuario(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4)),
-            email).stream().findFirst().orElse(null);
+            (rs, linha) -> lerUsuario(rs), email).stream().findFirst().orElse(null);
     }
 
     private Usuario criar(Cadastro c, String perfil) {
         String nome = texto(c.nome(), 3, 80, "Informe seu nome completo.");
         String email = email(c.email());
-        if (!email.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+"))
+        if (!email.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) {
             throw new ResponseStatusException(BAD_REQUEST, "E-mail inválido.");
-        if (c.senha() == null || c.senha().length() < 6 || c.senha().getBytes(StandardCharsets.UTF_8).length > 72)
+        }
+        if (c.senha() == null || c.senha().length() < 6 || c.senha().getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new ResponseStatusException(BAD_REQUEST, "Use pelo menos 6 caracteres e no máximo 72 bytes na senha.");
+        }
         try {
             db.update("insert into contas (nome,email,senha,perfil) values (?,?,?,?)",
                 nome, email, encoder.encode(c.senha()), perfil);
@@ -92,10 +100,12 @@ class Contas {
 
     @PostMapping("/cadastro")
     void cadastrar(@RequestBody Cadastro dados, HttpServletRequest request) {
-        if (!"aluno".equals(dados.perfil()) && !"professor".equals(dados.perfil()))
+        if (!"aluno".equals(dados.perfil()) && !"professor".equals(dados.perfil())) {
             throw new ResponseStatusException(BAD_REQUEST, "Perfil inválido.");
-        if (email(dados.email()).equals("apac@ifrn.edu.br"))
+        }
+        if (email(dados.email()).equals(EMAIL_APAC)) {
             throw new ResponseStatusException(CONFLICT, "E-mail reservado para a APAC.");
+        }
         iniciar(request, criar(dados, dados.perfil()));
     }
 
@@ -107,10 +117,19 @@ class Contas {
 
     @PostMapping("/login")
     void entrar(@RequestBody Login dados, HttpServletRequest request) {
-        Usuario usuario = buscar(email(dados.email()));
-        if (usuario == null || dados.senha() == null || dados.senha().getBytes(StandardCharsets.UTF_8).length > 72 ||
-            !encoder.matches(dados.senha(), db.queryForObject("select senha from contas where id=?", String.class, usuario.id())))
+        String email = email(dados.email());
+        String senha = dados.senha();
+        if (senha == null || senha.getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new ResponseStatusException(UNAUTHORIZED, "E-mail ou senha incorretos.");
+        }
+
+        Usuario usuario = db.query("select id, nome, email, perfil, senha from contas where email = ?", rs -> {
+            if (!rs.next() || !encoder.matches(senha, rs.getString("senha"))) return null;
+            return lerUsuario(rs);
+        }, email);
+        if (usuario == null) {
+            throw new ResponseStatusException(UNAUTHORIZED, "E-mail ou senha incorretos.");
+        }
         iniciar(request, usuario);
     }
 
@@ -128,15 +147,7 @@ class Contas {
     List<Usuario> visiveis(Usuario usuario) {
         if (usuario == null) return List.of();
         if (!usuario.apac()) return List.of(usuario);
-        return db.query("select id,nome,email,perfil from contas order by nome",
-            (rs,n) -> new Usuario(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4)));
-    }
-}
-
-@RestControllerAdvice
-class Erros {
-    @ExceptionHandler(ResponseStatusException.class)
-    org.springframework.http.ResponseEntity<Map<String,String>> resposta(ResponseStatusException e) {
-        return org.springframework.http.ResponseEntity.status(e.getStatusCode()).body(Map.of("erro", e.getReason()));
+        return db.query("select id, nome, email, perfil from contas order by nome",
+            (rs, linha) -> lerUsuario(rs));
     }
 }
