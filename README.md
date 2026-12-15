@@ -2,4 +2,4 @@
 
 Site de achados e perdidos do IFRN Campus Lajes.
 
-[Acessar o site](https://trabalho-fernando.almeida-thierry.workers.dev)
+[Acessar o site](https://trabalho-fernando-2gnu.onrender.com)
