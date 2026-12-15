@@ -3,8 +3,7 @@
   'use strict';
 
  
-  let categorias = ['Documentos', 'Eletrônicos', 'Material escolar', 'Roupas', 'Chaves', 'Outros'];
-  let locais = ['Biblioteca', 'Refeitório', 'Salas de aula', 'Quadra', 'Laboratórios', 'Corredores', 'Outro'];
+  let categorias = [], locais = [];
   const EMOJI = { 'Documentos': '🪪', 'Eletrônicos': '🎧', 'Material escolar': '🎒', 'Roupas': '🧥', 'Chaves': '🔑', 'Outros': '📦' };
   const PERFIS = { aluno: 'Aluno(a)', professor: 'Professor(a)', apac: 'APAC' };
   const STATUS = { achado: 'Achado', procurado: 'Procurado', devolvido: 'Devolvido' };
@@ -14,12 +13,9 @@
     aprovado: ['Aprovado · devolvido', 'achado'],
     recusado: ['Recusado', 'devolvido']
   };
-  const K = { users: 'ap_users', items: 'ap_items', claims: 'ap_claims', sessao: 'ap_sessao' };
-
 
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
   function isoLocal(d) {
@@ -50,49 +46,58 @@
     return e;
   }
 
-  async function hash(s) {
-    const txt = 'ifrn-ap:' + s;
-    try {
-      const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt));
-      return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
-    } catch (e) {
-      let n = 0;
-      for (const c of txt) n = (n * 31 + c.charCodeAt(0)) | 0;
-      return 'f' + n;
-    }
-  }
-
   let users = [], items = [], claims = [], sessao = null;
   const F = { busca: '', categoria: '', local: '', chip: 'todos', verTodos: false };
   let tipoForm = 'achado';
   let fotoData = null;
 
-  function ler(chave, padrao) {
-    try {
-      const v = localStorage.getItem(chave);
-      return v === null ? padrao : JSON.parse(v);
-    } catch (e) { return padrao; }
+  const usuarioAtual = () => sessao;
+
+  async function api(caminho, dados, metodo = 'POST') {
+    const opcoes = dados === undefined ? {} : {
+      method: metodo,
+      headers: { 'Content-Type': 'application/json', 'X-Usuario': String(sessao?.id || 0) },
+      body: JSON.stringify(dados)
+    };
+    const resposta = await fetch('/api/' + caminho, opcoes);
+    const resultado = await resposta.text();
+    const json = resultado && resposta.headers.get('content-type')?.includes('application/json')
+      ? JSON.parse(resultado) : null;
+    if (!resposta.ok) {
+      if (resposta.status === 401 && caminho !== 'login') {
+        sessao = null;
+        users = [];
+        claims = [];
+        fecharModal();
+        renderTudo();
+        modalLogin();
+      }
+      throw new Error(json?.erro || 'Não foi possível completar a operação.');
+    }
+    return json;
   }
-  function carregar() {
-    users = ler(K.users, []);
-    items = ler(K.items, []);
-    claims = ler(K.claims, []);
-    sessao = ler(K.sessao, null);
+
+  async function carregar() {
+    const dados = await api('dados');
+    sessao = dados.usuario;
+    users = dados.usuarios;
+    items = dados.objetos;
+    claims = dados.pedidos;
   }
-  function salvar() {
+
+  async function enviar(caminho, dados, msg, metodo) {
     try {
-      localStorage.setItem(K.users, JSON.stringify(users));
-      localStorage.setItem(K.items, JSON.stringify(items));
-      localStorage.setItem(K.claims, JSON.stringify(claims));
+      await api(caminho, dados, metodo);
+      await carregar();
       return true;
-    } catch (e) { return false; }
-  }
-  function salvarSessao() {
-    try { localStorage.setItem(K.sessao, JSON.stringify(sessao)); } catch (e) {  }
+    } catch (erro) {
+      const texto = erro instanceof TypeError ? 'Falha na conexão. Tente novamente.' : erro.message;
+      if (msg?.isConnected) msg.textContent = texto;
+      else toast(texto);
+      return false;
+    }
   }
 
-
-  const usuarioAtual = () => users.find((u) => u.id === sessao) || null;
   const ehApac = (u) => !!u && u.perfil === 'apac';
   const podePublicar = (u) => !!u && ['aluno', 'professor', 'apac'].includes(u.perfil);
   const podePedirDevolucao = (u) => !!u && (u.perfil === 'aluno' || u.perfil === 'professor');
@@ -100,37 +105,11 @@
   const perfilUser = (id) => (users.find((u) => u.id === id) || { perfil: '' }).perfil;
 
  
-  async function semear() {
-    if (localStorage.getItem(K.users) === null) {
-      users = [
-        { id: 'u-apac', nome: 'Servidor APAC (teste)', email: 'apac@ifrn.edu.br', perfil: 'apac', hash: await hash('apac123') },
-        { id: 'u-aluno', nome: 'Aluno Teste', email: 'aluno@ifrn.edu.br', perfil: 'aluno', hash: await hash('aluno123') },
-        { id: 'u-prof', nome: 'Professor Teste', email: 'prof@ifrn.edu.br', perfil: 'professor', hash: await hash('prof123') }
-      ];
-    }
-    if (localStorage.getItem(K.items) === null) {
-      const base = [
-        ['AP-0037', 'Casaco cinza', 'Roupas', 'Laboratórios', 9, 'achado', '🧥'],
-        ['AP-0038', 'Carteirinha estudantil', 'Documentos', 'Corredores', 5, 'devolvido', '🪪'],
-        ['AP-0039', 'Fone de ouvido', 'Eletrônicos', 'Salas de aula', 4, 'achado', '🎧'],
-        ['AP-0040', 'Garrafa térmica azul', 'Outros', 'Refeitório', 3, 'procurado', '🧴'],
-        ['AP-0041', 'Chaveiro com 3 chaves', 'Chaves', 'Quadra', 2, 'achado', '🔑'],
-        ['AP-0042', 'Mochila preta', 'Material escolar', 'Biblioteca', 1, 'achado', '🎒']
-      ];
-      items = base.map(([codigo, nome, categoria, local, dias, status, emoji], n) => ({
-        id: 'seed-' + codigo, codigo, nome, categoria, local, data: diasAtras(dias),
-        descricao: '', foto: null, emoji, status, autorId: 'sistema', criadoEm: Date.now() - (6 - n) * 1000
-      }));
-    }
-    salvar();
+  function identificar(id) {
+    const u = users.find(x => x.id === id);
+    return u ? u.nome + ' · ' + u.email + ' (' + PERFIS[u.perfil] + ')' : 'Usuário indisponível';
   }
 
-  function proxCodigo() {
-    const nums = items.map((i) => parseInt(String(i.codigo).replace(/\D/g, ''), 10) || 0);
-    return 'AP-' + String(Math.max(0, ...nums) + 1).padStart(4, '0');
-  }
-
- 
   let tToast;
   function toast(msg) {
     const t = $('#toast');
@@ -168,17 +147,7 @@
         campo('E-mail', { type: 'email', name: 'email', autocomplete: 'username' }),
         campo('Senha', { type: 'password', name: 'senha', autocomplete: 'current-password' }),
         msg,
-        h('button', { type: 'submit', class: 'botao' }, 'Entrar'),
-        h('p', { class: 'nota' }, 'Contas de teste: apac@ifrn.edu.br / apac123 · prof@ifrn.edu.br / prof123 · aluno@ifrn.edu.br / aluno123'));
-      form.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const f = new FormData(form);
-        const email = String(f.get('email')).trim().toLowerCase();
-        const u = users.find((x) => x.email === email);
-        if (!u || u.hash !== await hash(String(f.get('senha')))) { msg.textContent = 'E-mail ou senha incorretos.'; return; }
-        sessao = u.id; salvarSessao(); fecharModal(); renderTudo();
-        toast('Bem-vindo(a), ' + u.nome.split(' ')[0] + '!');
-      });
+        h('button', { type: 'submit', class: 'botao' }, 'Entrar'));
     } else {
       const perfil = h('select', { name: 'perfil' },
         h('option', { value: 'aluno' }, 'Aluno(a)'),
@@ -191,33 +160,35 @@
         msg,
         h('button', { type: 'submit', class: 'botao' }, 'Criar conta'),
         h('p', { class: 'nota' }, 'Contas da APAC não são criadas aqui: só um servidor da APAC pode cadastrar outro.'));
-      form.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const f = new FormData(form);
-        const nome = String(f.get('nome')).trim();
-        const email = String(f.get('email')).trim().toLowerCase();
-        const senha = String(f.get('senha'));
-        const per = String(f.get('perfil'));
-        if (nome.length < 3) { msg.textContent = 'Informe seu nome completo.'; return; }
-        if (!/^\S+@\S+\.\S+$/.test(email)) { msg.textContent = 'E-mail inválido.'; return; }
-        if (senha.length < 6) { msg.textContent = 'A senha precisa de pelo menos 6 caracteres.'; return; }
-        if (!['aluno', 'professor'].includes(per)) { msg.textContent = 'Perfil inválido.'; return; }
-        if (users.some((x) => x.email === email)) { msg.textContent = 'Já existe uma conta com esse e-mail.'; return; }
-        const u = { id: uid(), nome, email, perfil: per, hash: await hash(senha) };
-        users.push(u);
-        if (!salvar()) { users.pop(); msg.textContent = 'Não foi possível salvar o cadastro.'; return; }
-        sessao = u.id; salvarSessao(); fecharModal(); renderTudo();
-        toast('Conta criada! Você já está logado.');
-      });
     }
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const botao = form.querySelector('button[type=submit]');
+      if (botao.disabled) return;
+      botao.disabled = true;
+      msg.textContent = '';
+      const dados = Object.fromEntries(new FormData(form));
+      const ok = await enviar(aba === 'entrar' ? 'login' : 'cadastro', dados, msg);
+      botao.disabled = false;
+      if (!ok) return;
+      if (!sessao) {
+        msg.textContent = 'Ative os cookies do site para entrar.';
+        return;
+      }
+      fecharModal();
+      renderTudo();
+      toast('Bem-vindo(a), ' + sessao.nome.split(' ')[0] + '!');
+    });
     abrirModal(aba === 'entrar' ? 'Entrar' : 'Criar conta', abas, form);
   }
 
-  function sair() {
-    sessao = null; salvarSessao(); fecharModal(); renderTudo();
+  async function sair() {
+    if (!await enviar('sair', {})) return;
+    resetForm();
+    fecharModal();
+    renderTudo();
     toast('Você saiu da conta.');
   }
-
 
   function itensFiltrados() {
     const q = norm(F.busca);
@@ -279,7 +250,7 @@
       par('Código', i.codigo), par('Situação', h('span', { class: 'status ' + i.status }, STATUS[i.status])),
       par('Categoria', i.categoria), par('Local', i.local), par('Data', fmtLongo(i.data)),
       par('Descrição', i.descricao || '—'));
-    if (ehApac(u)) dados.append(...par('Registrado por', nomeUser(i.autorId) + (perfilUser(i.autorId) ? ' (' + PERFIS[perfilUser(i.autorId)] + ')' : '')));
+    if (ehApac(u)) dados.append(...par('Registrado por', identificar(i.autorId)));
 
     const acoes = h('div', { class: 'acoes' });
     const extra = h('div', { class: 'lista-pedidos' });
@@ -327,13 +298,12 @@
       h('label', {}, 'Como provar que é seu?', txt),
       msg,
       h('button', { type: 'submit', class: 'botao' }, 'Enviar pedido'));
-    form.addEventListener('submit', (e) => {
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const m = txt.value.trim();
       if (m.length < 10) { msg.textContent = 'Explique um pouco mais (mínimo de 10 caracteres).'; return; }
       if (claims.some((c) => c.itemId === i.id && c.solicitanteId === u.id && c.situacao === 'aguardando')) { msg.textContent = 'Você já tem um pedido aguardando.'; return; }
-      claims.push({ id: uid(), itemId: i.id, solicitanteId: u.id, mensagem: m, data: hojeISO(), criadoEm: Date.now(), situacao: 'aguardando', analisadoPor: null, obs: '' });
-      if (!salvar()) { claims.pop(); msg.textContent = 'Não foi possível salvar o pedido.'; return; }
+      if (!await enviar('objetos/' + i.id + '/pedidos', { mensagem: m }, msg)) return;
       fecharModal(); renderTudo();
       toast('Pedido enviado! Acompanhe em "Devoluções".');
       $('#devolucoes').scrollIntoView({ behavior: 'smooth' });
@@ -356,7 +326,7 @@
     const dados = h('dl', { class: 'dados' },
       par('Objeto', i.codigo + ' · ' + i.nome), par('Local achado', i.local + ' · ' + fmtLongo(i.data)),
       par('Descrição', i.descricao || '—'),
-      par('Solicitante', nomeUser(c.solicitanteId) + ' (' + (PERFIS[perfilUser(c.solicitanteId)] || '—') + ')'),
+      par('Solicitante', identificar(c.solicitanteId)),
       par('Pedido em', fmtLongo(c.data)), par('Justificativa', c.mensagem),
       par('Situação', h('span', { class: 'status ' + SIT[c.situacao][1] }, SIT[c.situacao][0])));
     if (!pendente && c.analisadoPor) dados.append(...par('Analisado por', nomeUser(c.analisadoPor)));
@@ -367,26 +337,9 @@
         h('button', { type: 'button', class: 'botao contorno perigo', onclick: () => decidir(c.id, false) }, 'Recusar pedido'))
       : null;
 
-    function decidir(id, aprovar) {
-      if (!ehApac(usuarioAtual())) return;
-      const claim = claims.find((x) => x.id === id);
-      const item = claim && items.find((x) => x.id === claim.itemId);
-      if (!claim || !item || claim.situacao !== 'aguardando') return;
-      const o = obs.value.trim();
-      if (!aprovar && o.length < 3) { msg.textContent = 'Escreva o motivo da recusa.'; return; }
-      claim.situacao = aprovar ? 'aprovado' : 'recusado';
-      claim.analisadoPor = usuarioAtual().id;
-      claim.obs = o;
-      if (aprovar) {
-        item.status = 'devolvido';
-        item.devolvidoPara = claim.solicitanteId;
-        claims.forEach((x) => {
-          if (x.itemId === item.id && x.id !== claim.id && x.situacao === 'aguardando') {
-            x.situacao = 'recusado'; x.analisadoPor = usuarioAtual().id; x.obs = 'Objeto entregue a outro solicitante.';
-          }
-        });
-      }
-      salvar(); fecharModal(); renderTudo();
+    async function decidir(id, aprovar) {
+      if (!await enviar('pedidos/' + id, { aprovar, obs: obs.value.trim() }, msg)) return;
+      fecharModal(); renderTudo();
       toast(aprovar ? 'Devolução aprovada. Objeto marcado como devolvido.' : 'Pedido recusado.');
     }
 
@@ -411,25 +364,19 @@
   }
 
  
-  function marcarDevolvido(id) {
-    if (!ehApac(usuarioAtual())) { toast('Apenas a APAC pode alterar o status.'); return; }
-    const i = items.find((x) => x.id === id);
-    if (!i) return;
-    i.status = 'devolvido';
-    salvar(); fecharModal(); renderTudo();
+  async function marcarDevolvido(id) {
+    if (!await enviar('objetos/' + id + '/devolver', {})) return;
+    fecharModal(); renderTudo();
     toast('Objeto marcado como devolvido.');
   }
 
-  function removerItem(id) {
-    if (!ehApac(usuarioAtual())) { toast('Apenas a APAC pode remover registros.'); return; }
+  async function removerItem(id) {
     if (!window.confirm('Remover este registro e os pedidos ligados a ele?')) return;
-    items = items.filter((x) => x.id !== id);
-    claims = claims.filter((c) => c.itemId !== id);
-    salvar(); fecharModal(); renderTudo();
+    if (!await enviar('objetos/' + id, {}, null, 'DELETE')) return;
+    fecharModal(); renderTudo();
     toast('Registro removido.');
   }
 
- 
   function renderDevolucoes() {
     const u = usuarioAtual();
     const tabela = $('#tabela-dev');
@@ -481,17 +428,8 @@
   async function cadastrarApac(e) {
     e.preventDefault();
     const msg = $('#msg-apac');
-    if (!ehApac(usuarioAtual())) { msg.textContent = 'Apenas a APAC pode cadastrar servidores.'; return; }
-    const f = new FormData(e.target);
-    const nome = String(f.get('nome')).trim();
-    const email = String(f.get('email')).trim().toLowerCase();
-    const senha = String(f.get('senha'));
-    if (nome.length < 3) { msg.textContent = 'Informe o nome.'; return; }
-    if (!/^\S+@\S+\.\S+$/.test(email)) { msg.textContent = 'E-mail inválido.'; return; }
-    if (senha.length < 6) { msg.textContent = 'A senha precisa de pelo menos 6 caracteres.'; return; }
-    if (users.some((x) => x.email === email)) { msg.textContent = 'Já existe uma conta com esse e-mail.'; return; }
-    users.push({ id: uid(), nome, email, perfil: 'apac', hash: await hash(senha) });
-    salvar(); e.target.reset(); msg.textContent = ''; renderApac();
+    if (!await enviar('apac', Object.fromEntries(new FormData(e.target)), msg)) return;
+    e.target.reset(); msg.textContent = ''; renderApac();
     toast('Servidor da APAC cadastrado.');
   }
 
@@ -529,7 +467,7 @@
     mostrarPreview();
   }
 
-  function publicar(e) {
+  async function publicar(e) {
     e.preventDefault();
     const u = usuarioAtual();
     if (!podePublicar(u)) { toast('Entre na sua conta para publicar.'); modalLogin('entrar'); return; }
@@ -542,13 +480,18 @@
     if (!categorias.includes(categoria) || !locais.includes(local)) { toast('Escolha categoria e local.'); return; }
     if (!data || data > hojeISO()) { toast('Informe uma data válida (não pode ser futura).'); return; }
     if (tipoForm === 'achado' && !fotoData) { toast('Envie uma foto do objeto encontrado.'); return; }
-    const item = {
-      id: uid(), codigo: proxCodigo(), nome, categoria, local, data,
-      descricao: String(f.get('descricao')).trim(), foto: fotoData, emoji: null,
-      status: tipoForm, autorId: u.id, criadoEm: Date.now()
-    };
-    items.push(item);
-    if (!salvar()) { items.pop(); toast('Armazenamento cheio. Tente uma foto menor ou remova registros.'); return; }
+    const botao = $('#btn-publicar');
+    if (botao.disabled) return;
+    botao.disabled = true;
+    const ok = await enviar('objetos', {
+      nome, categoria, local, data, descricao: f.get('descricao'), foto: fotoData, status: tipoForm
+    });
+    botao.disabled = false;
+    if (!ok) return;
+    $('#form-busca').reset();
+    F.local = F.categoria = F.busca = '';
+    $('#limpar-local').hidden = true;
+    $('#chips-filtro [data-chip=todos]').click();
     resetForm(); renderTudo();
     toast(tipoForm === 'achado' ? 'Objeto publicado! Entregue-o na APAC.' : 'Registro publicado.');
     $('#achados').scrollIntoView({ behavior: 'smooth' });
@@ -578,6 +521,8 @@
 
   function renderAviso() {
     const u = usuarioAtual();
+    $('#form-postar').hidden = !podePublicar(u);
+    $('#tabs-tipo').hidden = !podePublicar(u);
     const el = $('#aviso-login');
     el.replaceChildren(...(u
       ? ['Publicando como ', h('strong', {}, u.nome), ' (' + PERFIS[u.perfil] + ').']
@@ -599,9 +544,14 @@
 
   function ligarEventos() {
     preencherSelect($('#busca-categoria'), categorias, 'Todas as categorias');
-    preencherSelect($('#busca-local'), locais, 'Todos os locais');
+    preencherSelect($('#busca-local'), locais, 'Local');
     preencherSelect($('#post-categoria'), categorias);
-    preencherSelect($('#post-local'), locais);
+    preencherSelect($('#post-local'), locais, 'Selecione o local');
+    for (const seletor of [$('#post-local'), $('#busca-local')]) {
+      seletor.options[0].disabled = true;
+      seletor.options[0].defaultSelected = true;
+      seletor.selectedIndex = 0;
+    }
     $('#post-data').max = hojeISO();
     $('#post-data').value = hojeISO();
 
@@ -612,7 +562,13 @@
     });
     $('#busca-texto').addEventListener('input', (e) => { F.busca = e.target.value; renderCartoes(); });
     $('#busca-categoria').addEventListener('change', (e) => { F.categoria = e.target.value; renderCartoes(); });
-    $('#busca-local').addEventListener('change', (e) => { F.local = e.target.value; renderCartoes(); });
+    $('#busca-local').addEventListener('change', (e) => { F.local = e.target.value; $('#limpar-local').hidden = false; renderCartoes(); });
+    $('#limpar-local').addEventListener('click', () => {
+      F.local = '';
+      $('#busca-local').selectedIndex = 0;
+      $('#limpar-local').hidden = true;
+      renderCartoes();
+    });
 
     $$('#chips-filtro button').forEach((b) => b.addEventListener('click', () => {
       F.chip = b.dataset.chip;
@@ -624,9 +580,9 @@
     }));
     $('#btn-ver-todos').addEventListener('click', () => { F.verTodos = !F.verTodos; renderCartoes(); });
 
-    $('#btn-postar').addEventListener('click', (e) => {
+    $$('a[href="#postar"]').forEach(link => link.addEventListener('click', (e) => {
       if (!podePublicar(usuarioAtual())) { e.preventDefault(); modalLogin('entrar'); }
-    });
+    }));
     $$('#tabs-tipo button').forEach((b) => b.addEventListener('click', () => definirTipo(b.dataset.tipo)));
     $('#form-postar').addEventListener('submit', publicar);
     $('#form-apac').addEventListener('submit', cadastrarApac);
@@ -637,31 +593,20 @@
     ['dragleave', 'drop'].forEach((ev) => area.addEventListener(ev, (e) => { e.preventDefault(); area.classList.remove('arrastando'); }));
     area.addEventListener('drop', (e) => lerFoto(e.dataTransfer.files[0]));
 
-    window.addEventListener('storage', () => { carregar(); renderTudo(); });
     definirTipo('achado');
   }
 
-  async function carregarCatalogo() {
-    try {
-      const resposta = await fetch('/api/catalogo', { signal: AbortSignal.timeout(3000) });
-      if (!resposta.ok || !resposta.headers.get('content-type')?.includes('application/json')) return;
-
-      const catalogo = await resposta.json();
-      if (catalogo.categorias?.length && catalogo.locais?.length &&
-          Array.isArray(catalogo.categorias) && Array.isArray(catalogo.locais)) {
-        categorias = catalogo.categorias;
-        locais = catalogo.locais;
-      }
-    } catch {
-      return;
-    }
-  }
-
   async function init() {
-    await Promise.all([semear(), carregarCatalogo()]);
-    carregar();
-    ligarEventos();
-    renderTudo();
+    try {
+      const [catalogo] = await Promise.all([api('catalogo'), carregar()]);
+      categorias = catalogo.categorias;
+      locais = catalogo.locais;
+      ligarEventos();
+      renderTudo();
+    } catch {
+      $('#aviso-login').textContent = 'Não foi possível carregar o site. Atualize a página.';
+      toast('Falha ao carregar os dados. Atualize a página.');
+    }
   }
   init();
 })();

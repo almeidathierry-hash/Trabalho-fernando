@@ -13,7 +13,7 @@ class CatalogoController {
     Catalogo catalogo() {
         return new Catalogo(
             List.of("Documentos", "Eletrônicos", "Material escolar", "Roupas", "Chaves", "Outros"),
-            List.of("Biblioteca", "Refeitório", "Salas de aula", "Quadra", "Laboratórios", "Corredores", "Outro")
+            List.of("Biblioteca", "Refeitório", "Salas de aula", "Quadra", "Laboratórios", "Corredores", "CV", "Outro")
         );
     }
 }

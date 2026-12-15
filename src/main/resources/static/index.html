@@ -50,12 +50,13 @@
         </select>
 
         <select id="busca-local" aria-label="Local">
-          <option value="">Todos os locais</option>
+          <option value="" disabled selected>Local</option>
         </select>
 
         <button type="submit" class="botao">Buscar</button>
       </form>
 
+      <button type="button" id="limpar-local" class="link-botao" hidden>Limpar local</button>
       <div class="filtros" id="chips-filtro">
         <button type="button" class="filtro ativo" data-chip="todos" aria-pressed="true">Todos</button>
         <button type="button" class="filtro" data-chip="achado" aria-pressed="false">Achados</button>
@@ -87,7 +88,7 @@
           <h2>Achou ou perdeu algo?</h2>
           <p class="texto-suave">Registre o objeto com uma foto e o local. Quem achou entrega na APAC; quem perdeu acompanha por aqui.</p>
 
-          <div class="filtros" id="tabs-tipo">
+          <div class="filtros" id="tabs-tipo" hidden>
             <button type="button" class="filtro ativo" data-tipo="achado" aria-pressed="true">Achei um objeto</button>
             <button type="button" class="filtro" data-tipo="procurado" aria-pressed="false">Perdi um objeto</button>
           </div>
@@ -95,7 +96,7 @@
           <p class="aviso" id="aviso-login"></p>
         </div>
 
-        <form class="caixa formulario" id="form-postar" novalidate>
+        <form class="caixa formulario" id="form-postar" hidden novalidate>
           <label>
             Nome do objeto
             <input type="text" name="nome" maxlength="60" placeholder="Ex.: Calculadora científica" required>
@@ -115,7 +116,7 @@
 
           <label>
             Local
-            <select name="local" id="post-local"></select>
+            <select name="local" id="post-local" required></select>
           </label>
 
           <label>
